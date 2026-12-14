@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SURFACE_NAMES, generateSurface} from './materials.mjs';
-import {createSurfaceMaps} from './materials.js';
+import * as T from '../../vendor/three.module.js';
+import {createDistrictFinish, createSurfaceMaps} from './materials.js';
 test('surface sets are finite, deterministic, periodic and distinct', () => {
   const all = [];
   for (const k of SURFACE_NAMES) {
@@ -50,4 +51,32 @@ test('toy-scale palette keeps road dark and architecture warm', () => {
   assert.ok(stucco[0] > stucco[2] && stucco[1] > stucco[2], 'stucco should read warm');
   assert.ok(roof[0] > roof[2], 'roof should retain terracotta warmth');
   assert.ok(Math.max(...stucco) - Math.min(...stucco) > 18, 'stucco should not collapse to grey');
+});
+
+test('district detail preserves baked shading, reuses maps across tints and leaves paint alone', () => {
+  const finish = createDistrictFinish();
+  const triangle = () => {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0, 1, 0, 0, 0, 1], 3));
+    g.setAttribute('color', new T.Float32BufferAttribute([1, 1, 1, 0, 0, 0, 1, 1, 1], 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const wall = new T.MeshStandardMaterial({name: 'stucco_peach', color: '#fd9068'}),
+    other = new T.MeshStandardMaterial({name: 'stucco_sage'}),
+    g = triangle(),
+    baked = g.attributes.color;
+  finish(g, wall);
+  finish(triangle(), other);
+  assert.equal(g.attributes.color, baked);
+  assert.ok(g.attributes.uv.getX(2) > 0 && g.attributes.uv.getY(1) > 0);
+  assert.equal(wall.map, other.map);
+  assert.equal(wall.normalMap.colorSpace, T.NoColorSpace);
+  assert.equal(wall.roughnessMap.colorSpace, T.NoColorSpace);
+  const tint = wall.color.clone();
+  finish(triangle(), wall);
+  assert.ok(tint.equals(wall.color));
+  const painted = triangle(), map = new T.Texture();
+  finish(painted, new T.MeshStandardMaterial({name: 'asphalt', map}));
+  assert.equal(painted.attributes.uv, undefined);
 });

@@ -73,7 +73,7 @@ function base(kind, x, y) {
   if (kind === 'roof') variation += Math.sin(TAU * u * 8) > 0.25 ? 0.035 : -0.035;
   return palette.map(channel => clamp(channel + variation));
 }
-export function generateSurface(kind, size = MATERIAL_SIZE) {
+export function generateSurface(kind, size = MATERIAL_SIZE, detailOnly = false) {
   if (size !== 128) throw new RangeError('procedural surfaces require 128x128');
   const albedo = new Uint8Array(size * size * 4),
     roughness = new Uint8Array(albedo.length),
@@ -94,7 +94,12 @@ export function generateSurface(kind, size = MATERIAL_SIZE) {
         nx = -tx / l,
         ny = -ty / l,
         nz = 1 / l;
-      const [r, g, b] = base(kind, cx, cy);
+      // Neutral detail for already tinted GLBs. Keep expansion joints and cracks
+      // out of the repeating tile. Coarser grains catch light and are less rough.
+      const grain = detailOnly ? noise(cx, cy, 9) - 0.5 : 0,
+        fleck = detailOnly ? detail(cx, cy, 5) : 0,
+        tint = 0.8 + grain * (kind === 'asphalt' ? 0.13 : 0.065) + (fleck > 0.95 ? 0.065 : 0),
+        [r, g, b] = detailOnly ? [tint, tint, tint] : base(kind, cx, cy);
       albedo[i] = r * 255;
       albedo[i + 1] = g * 255;
       albedo[i + 2] = b * 255;
@@ -109,7 +114,7 @@ export function generateSurface(kind, size = MATERIAL_SIZE) {
               : kind === 'stucco'
                 ? 0.76
                 : 0.72) +
-          0.12 * noise(cx, cy, 4)
+          (detailOnly ? -0.18 * grain : 0.12 * noise(cx, cy, 4))
       );
       roughness[i] = rough * 255;
       roughness[i + 1] = rough * 255;

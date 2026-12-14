@@ -1,3 +1,4 @@
+import {MODEL_WHEEL_RADIUS} from './vehicle-pose.mjs';
 import * as T from '../vendor/three.module.js';
 import {mergeGeometries} from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 
@@ -55,17 +56,27 @@ export function batchCarParts(root) {
           g.dispose();
           g = flat;
         }
+        g.applyMatrix4(new T.Matrix4().multiplyMatrices(toLocal, m.matrixWorld));
         if (tint) {
           const c = m.material.color,
             n = g.attributes.position.count,
             rgb = new Float32Array(n * 3);
-          for (let i = 0; i < n; i++) rgb.set([c.r, c.g, c.b], i * 3);
+          // The buggy's tread blocks share a material with the tyre. Catch a little
+          // light on their outer edges in wheel space, without another material or draw.
+          const rubber = m.name.endsWith('_rubber'),
+            p = g.attributes.position;
+          for (let i = 0; i < n; i++) {
+            const radius = rubber ? Math.sqrt(p.getY(i) ** 2 + p.getZ(i) ** 2) / MODEL_WHEEL_RADIUS : 0,
+              gain = rubber ? 1 + 1.15 * T.MathUtils.smoothstep(radius, 0.95, 1) : 1;
+            rgb[3 * i] = c.r * gain;
+            rgb[3 * i + 1] = c.g * gain;
+            rgb[3 * i + 2] = c.b * gain;
+          }
           g.setAttribute('color', new T.BufferAttribute(rgb, 3));
         }
         for (const name of Object.keys(g.attributes))
           if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
         g.morphAttributes = {};
-        g.applyMatrix4(new T.Matrix4().multiplyMatrices(toLocal, m.matrixWorld));
         return g;
       });
       // Every part must offer the same attributes to merge; fill gaps rather than drop the group.

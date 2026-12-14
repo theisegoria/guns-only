@@ -29,28 +29,46 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
     night = new T.Color('#182a48'),
     fogDay = new T.Color('#b9c9cf'),
     fogNight = new T.Color('#283a51');
+  // Keep the original classic rig. The detailed rig shares one directional key
+  // across both shadow maps, with cool diffuse skylight in the shade.
+  const detailed = !!contactSun.userData?.dir,
+    sunlight = detailed && sun.color.clone(),
+    twilight = new T.Color('#ffad72'),
+    moonlight = new T.Color('#d5e6ff');
   const skyMaterial = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
       daylight: {value: 1},
-      zenith: {value: new T.Color('#0877d8')},
+      sunDir: {value: sun.userData?.dir ?? new T.Vector3(0, 1, 0)},
+      zenith: {value: new T.Color('#146ab6')},
       horizon: {value: new T.Color('#c8dce3')},
       dark: {value: new T.Color('#071528')}
     },
     vertexShader: `varying vec3 direction; void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
- varying vec3 direction;uniform float daylight;uniform vec3 zenith,horizon,dark;
+ varying vec3 direction;uniform float daylight;uniform vec3 zenith,horizon,dark,sunDir;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
- void main(){vec3 d=normalize(direction);float h=max(d.y,0.);vec3 col=mix(horizon,zenith,pow(h,.2));
+ void main(){
+ vec3 d=normalize(direction);
+ float h=max(d.y,0.);
+ // A bright dusty horizon and a broad aureole tied to the same direction as the shadows.
+ float sunward=max(0.,dot(d,sunDir));
+ float glow=sunward*sunward;
+ glow*=glow;
+ vec3 col=mix(horizon,zenith,1.-exp(-6.4*h));
+ col+=vec3(.31,.21,.10)*glow*(.45+glow);
  // Direction-space clouds keep their rounded silhouette near the horizon;
  // planar projection stretched the old noise into long white shards.
  vec2 p=vec2(atan(d.z,d.x)*3.,d.y*8.);
  float n=noise(p)*.49+noise(p*2.03+4.7)*.25+noise(p*4.1+9.2)*.14+noise(p*8.2+2.3)*.08+noise(p*16.4)*.04;
- float clouds=smoothstep(.65,.72,n)*smoothstep(.04,.15,h)*(1.-smoothstep(.65,.95,h));
- vec3 cloud=mix(vec3(.68,.78,.87),vec3(1.,.98,.91),smoothstep(.58,.78,n));
+ float clouds=smoothstep(.562,.64,n)*smoothstep(.025,.17,h)*(1.-smoothstep(.65,.95,h));
+ // Use height and the existing density field to shape cool bases and sunlit crowns.
+ float crown=smoothstep(.54,.76,n+.16*h);
+ vec3 cloud=mix(vec3(.44,.58,.74),vec3(1.24,1.18,1.07),crown);
+ cloud+=vec3(.48,.34,.19)*glow*(1.-crown);
  col=mix(col,cloud,clouds*.92);col=mix(dark,col,daylight);
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
@@ -89,7 +107,17 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
       sun.intensity = v.sun * 0.72 + v.night * 0.24;
       hemi.intensity = Math.max(0.38, v.ambient * 0.65) + v.night * 0.18;
       contactSun.intensity = 0.3;
-      if (renderer) renderer.toneMappingExposure = 1 - 0.1 * v.day;
+      if (detailed) {
+        // Warm the terminator without rotating the shadow grids each frame.
+        const dusk = 4 * v.day * v.night;
+        sun.color.copy(moonlight).lerp(sunlight, v.day).lerp(twilight, dusk);
+        contactSun.color.copy(sun.color);
+        sun.intensity = 0.60 * v.night + 2.38 * v.day;
+        contactSun.intensity = 0.30 * v.night + 0.68 * v.day;
+        hemi.intensity = 0.6 * v.night + 1.07 * v.day;
+        scene.fog.color.lerp(twilight, dusk * 0.28);
+      }
+      if (renderer) renderer.toneMappingExposure = 1 - (detailed ? 0.16 : 0.1) * v.day;
       lights.visible = v.night > 0.1;
       // Five conventional night-wave flights and one friendly alien, parallel to the runways.
       for (let i = 0; i < 6; i++) {

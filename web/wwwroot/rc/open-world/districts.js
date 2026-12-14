@@ -1,3 +1,4 @@
+import {createDistrictFinish} from './materials.js';
 import {finishSkateparkSurface} from './skatepark-materials.js';
 import {RESIDENTIAL_PARK} from './residential-frame.mjs';
 import * as T from '../../vendor/three.module.js';
@@ -16,6 +17,7 @@ import {perimeterSkirts} from './park-skirt.mjs';
 // passes only the starting ones in the browser: the others are 1-2 km away, so they download after attach and join
 // the world as they arrive; `loadRest()` settles once every district is in. Standalone GLBs remain untouched.
 export async function prepareDistricts(world, {eager = [...Object.keys(DISTRICT_ZONES), 'skatepark']} = {}) {
+  const finish = createDistrictFinish();
   let paintTexture = null,
     scene = null,
     disposed = false;
@@ -209,6 +211,7 @@ export async function prepareDistricts(world, {eager = [...Object.keys(DISTRICT_
         geometry.computeBoundingSphere();
         if (id === 'skatepark' && o.material?.name !== 'path')
           finishSkateparkSurface(geometry, o.material, paintTexture);
+        if (id === 'housing') finish(geometry, o.material);
         const mesh = new T.Mesh(geometry, o.material);
         mesh.castShadow = mesh.receiveShadow = true;
         root.add(mesh);

@@ -536,6 +536,14 @@ if (track) {
       sun.intensity = PIXAR_WORLD.sun[1];
       sun.userData.dir.set(...PIXAR_WORLD.sunDir).normalize();
       renderer.toneMappingExposure = PIXAR_WORLD.exposure;
+      // Both shadow maps now describe one sun. The close map resolves a 5 cm tyre
+      // across eight texels, with a smaller normal offset to keep it grounded.
+      contactSun.userData.dir = sun.userData.dir;
+      contactSun.color.copy(sun.color);
+      Object.assign(contactSun.shadow.camera, {left: -3.2, right: 3.2, top: 3.2, bottom: -3.2});
+      contactSun.shadow.camera.updateProjectionMatrix();
+      contactSun.shadow.normalBias = 0.004;
+      contactSun.shadow.bias = -0.00006;
     }
   }
   scene.environment = studioEnvironment(renderer);
@@ -7346,12 +7354,15 @@ function frame(now) {
   }
   ui.update(now);
   bowlingHud();
-  contactSun.position.set(
-    r.x - 4,
-    r.y + (artReview && Math.abs(r.x - 38) < 9 && Math.abs(r.z + 8) < 11 ? 4 : 8),
-    r.z - 5
-  );
-  contactSun.target.position.set(r.x, r.y, r.z);
+  if (contactSun.userData.dir) followSun(contactSun, car.position, 14);
+  else {
+    contactSun.position.set(
+      r.x - 4,
+      r.y + (artReview && Math.abs(r.x - 38) < 9 && Math.abs(r.z + 8) < 11 ? 4 : 8),
+      r.z - 5
+    );
+    contactSun.target.position.set(r.x, r.y, r.z);
+  }
   {
     const g = s.skateRide?.active;
     audio.grinding(!!g && !paused, g?.speed ?? 0);
@@ -7466,7 +7477,13 @@ function frame(now) {
   poseCar(car, wheels, c);
   // Soft contact shadows (the Pixar look, 18 Nov 2026): the dark footprint under each toy.
   playerShadow ??= createContactShadow(scene);
-  playerShadow.update(c.pos, carYaw(c), s.course.world, !robot && (car.visible || form === 'board'));
+  playerShadow.update(
+    c.pos,
+    carYaw(c),
+    s.course.world,
+    c.params.wheels[0].at,
+    !robot && (car.visible || form === 'board')
+  );
   if (openWorld) deliveryFrame(dt, now);
   syncRivals();
   race.rivals.forEach((rv, i) => {
@@ -7475,6 +7492,7 @@ function frame(now) {
       rv.session.car.pos,
       carYaw(rv.session.car),
       rv.session.course.world,
+      rv.session.car.params.wheels[0].at,
       !p2OwnBody && rivalVis[i].group.visible !== false
     );
     if (!p2OwnBody) poseCar(rivalVis[i].group, rivalVis[i].wheels, rv.session.car);

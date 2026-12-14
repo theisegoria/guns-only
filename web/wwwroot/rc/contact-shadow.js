@@ -4,6 +4,8 @@
 // below (the physics world's raycast), tilts with the surface, and fades and widens with height.
 import * as T from '../vendor/three.module.js';
 
+// Wheel centres sit a quarter of the way in from each edge of the shared map.
+const wheelOffset = 32;
 let texture = null;
 function blobTexture() {
   if (texture) return texture;
@@ -12,17 +14,28 @@ function blobTexture() {
   const g = c.getContext('2d'),
     r = g.createRadialGradient(64, 64, 4, 64, 64, 62);
   r.addColorStop(0, 'rgba(0,0,0,0.9)');
-  r.addColorStop(0.55, 'rgba(0,0,0,0.7)');
-  r.addColorStop(0.8, 'rgba(0,0,0,0.25)');
+  r.addColorStop(0.5, 'rgba(0,0,0,0.56)');
+  r.addColorStop(0.8, 'rgba(0,0,0,0.14)');
   r.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 128, 128);
+  // Bake four small tyre contacts into the penumbra without extra draws or raycasts.
+  for (const x of [64 - wheelOffset, 64 + wheelOffset]) {
+    for (const y of [64 - wheelOffset, 64 + wheelOffset]) {
+      const contact = g.createRadialGradient(x, y, 3, x, y, 20);
+      contact.addColorStop(0, 'rgba(0,0,0,0.95)');
+      contact.addColorStop(0.45, 'rgba(0,0,0,0.52)');
+      contact.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = contact;
+      g.fillRect(x - 20, y - 20, 40, 40);
+    }
+  }
   texture = new T.CanvasTexture(c);
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
 
-export function createContactShadow(scene, {width = 0.8, length = 1.05, strength = 0.8} = {}) {
+export function createContactShadow(scene, {strength = 0.8} = {}) {
   const material = new T.MeshBasicMaterial({
       map: blobTexture(),
       transparent: true,
@@ -45,7 +58,7 @@ export function createContactShadow(scene, {width = 0.8, length = 1.05, strength
   return {
     mesh,
     /** pos: [x,y,z] of the toy's body; heading: yaw in radians; world: physics world with raycast. */
-    update(pos, heading, world, visible = true) {
+    update(pos, heading, world, wheelAt, visible = true) {
       const hit = visible && world?.raycast ? world.raycast([pos[0], pos[1] + 0.2, pos[2]], [0, -1, 0], 4) : null;
       if (!hit) {
         mesh.visible = false;
@@ -60,8 +73,9 @@ export function createContactShadow(scene, {width = 0.8, length = 1.05, strength
       yaw.setFromAxisAngle(up, -heading);
       mesh.quaternion.copy(q).multiply(yaw).multiply(flat);
       mesh.position.set(hit.point[0] + n.x * 0.012, hit.point[1] + n.y * 0.012, hit.point[2] + n.z * 0.012);
-      const spread = 1 + height * 0.6;
-      mesh.scale.set(width * spread, length * spread, 1);
+      // Fit the symmetric axles of the current toy, including scaled and wide kits.
+      const spread = (128 / wheelOffset) * (1 + height * 0.6);
+      mesh.scale.set(Math.abs(wheelAt[0]) * spread, Math.abs(wheelAt[2]) * spread, 1);
       material.opacity = strength * fade * fade;
     }
   };

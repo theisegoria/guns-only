@@ -28,3 +28,16 @@ test('the sun shadow frame moves only in whole shadow texels in light space (no 
       'a sub-texel move keeps the frame or steps one whole texel, never a fraction'
     );
 });
+
+test('the close shadow light keeps its direction and stays within its depth range', () => {
+  const light = new T.DirectionalLight();
+  light.shadow.mapSize.set(1024, 1024);
+  Object.assign(light.shadow.camera, {left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.1, far: 30});
+  const dir = light.userData.dir = new T.Vector3(-0.74, 0.84, 1).normalize();
+  const at = new T.Vector3(-1283.64, 0.1, -1174.9);
+  followSun(light, at, 14);
+  assert.ok(light.target.position.distanceTo(at) < 6.4 / 1024);
+  const offset = light.position.clone().sub(light.target.position);
+  assert.ok(Math.abs(offset.length() - 14) < 1e-9);
+  assert.ok(offset.normalize().distanceTo(dir) < 1e-9);
+});

@@ -30,7 +30,7 @@ export function applyLighting({renderer, hemi, sun, contactSun}, preset) {
 // Keep the sun's shadow box centred on the car, snapped to whole shadow texels in LIGHT space, so
 // moving doesn't make shadow edges swim (ported from render/visual/shadow_stabilizer.js in the
 // flight game; snapping world x/z, as before, still swims whenever the sun is not overhead).
-export function followSun(sun, at) {
+export function followSun(sun, at, distance = 60) {
   const cam = sun.shadow.camera,
     texel = (cam.right - cam.left) / sun.shadow.mapSize.x,
     d = sun.userData.dir;
@@ -44,7 +44,7 @@ export function followSun(sun, at) {
     .addScaledVector(right, Math.round(lx / texel) * texel - lx)
     .addScaledVector(up, Math.round(ly / texel) * texel - ly);
   sun.target.position.copy(focus);
-  sun.position.set(focus.x + d.x * 60, focus.y + d.y * 60, focus.z + d.z * 60);
+  sun.position.copy(focus).addScaledVector(d, distance);
   sun.target.updateMatrixWorld();
 }
 
@@ -447,15 +447,16 @@ export const GRADE_PIXAR = Object.freeze({
   vignette: 0.16
 });
 // Open-world light for the Pixar look: a warm afternoon sun lower in the sky, a strong blue sky
-// fill and a green-gold ground bounce, so nothing sits in flat grey.
+// fill and a sand-coloured ground bounce, so nothing sits in flat grey.
 export const PIXAR_WORLD = Object.freeze({
-  hemi: [0xb8d6ff, 0x93a35a, 1.35],
-  sun: [0xffd9a3, 3.3],
-  sunDir: [-0.95, 0.72, 0.7],
+  hemi: [0xa6ceff, 0xd99d74, 1.35],
+  sun: [0xffe2bc, 3.3],
+  sunDir: [-0.74, 0.84, 1],
   exposure: 1.0,
   radiance: 0.22
 });
 export const gradeShader = (g = GRADE) => ({
+  defines: g === GRADE_PIXAR ? {TOY_GRADE: 1} : {},
   uniforms: {
     tDiffuse: {value: null},
     sat: {value: g.saturation},
@@ -469,7 +470,20 @@ export const gradeShader = (g = GRADE) => ({
     'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `uniform sampler2D tDiffuse;uniform float sat,contrast,vig,old;uniform vec3 warm,cool;varying vec2 vUv;
     void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 x=c.rgb;float l=dot(x,vec3(.2126,.7152,.0722));
-      x=mix(vec3(l),x,sat);x=(x-.5)*contrast+.5;x+=mix(cool,warm,smoothstep(.15,.85,l));
+      #ifdef TOY_GRADE
+        // OutputPass has already encoded the image. Ease contrast and tint at the ends
+        // of the display range so pale sand and dark rubber retain their detail.
+        float mid=4.*l*(1.-l);
+        float value=l+(l-.5)*(contrast-1.)*mid;
+        vec3 chroma=(x-l)*mix(1.,sat,mid)+mix(cool,warm,smoothstep(.15,.85,l))*mid;
+        // Compress all three channels together before any one clips and shifts the hue.
+        float high=max(max(chroma.r,chroma.g),chroma.b);
+        float low=min(min(chroma.r,chroma.g),chroma.b);
+        float limit=min((1.-value)/max(high,.0001),value/max(-low,.0001));
+        x=value+chroma*min(1.,limit);
+      #else
+        x=mix(vec3(l),x,sat);x=(x-.5)*contrast+.5;x+=mix(cool,warm,smoothstep(.15,.85,l));
+      #endif
       x*=1.-vig*smoothstep(.42,.9,distance(vUv,vec2(.5)));
       // old: the dark world is the past, graded like an old hand-tinted photograph.
       x=mix(x,vec3(dot(x,vec3(.393,.769,.189)),dot(x,vec3(.349,.686,.168)),dot(x,vec3(.272,.534,.131))),old);gl_FragColor=vec4(clamp(x,0.,1.),c.a);}`
