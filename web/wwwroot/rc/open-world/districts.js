@@ -211,7 +211,7 @@ export async function prepareDistricts(world, {eager = [...Object.keys(DISTRICT_
         geometry.computeBoundingSphere();
         if (id === 'skatepark' && o.material?.name !== 'path')
           finishSkateparkSurface(geometry, o.material, paintTexture);
-        if (id === 'housing') finish(geometry, o.material);
+        if (id === 'housing' || id === 'school' || id === 'bx') finish(geometry, o.material);
         const mesh = new T.Mesh(geometry, o.material);
         mesh.castShadow = mesh.receiveShadow = true;
         root.add(mesh);

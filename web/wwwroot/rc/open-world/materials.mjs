@@ -13,7 +13,7 @@ const noise = (x, y, s = 0) => {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 };
 const detail = (x, y, s = 0) => noise(x, y, s + 31);
-function heightAt(kind, x, y) {
+function heightAt(kind, x, y, detailOnly = false) {
   const u = periodic(x) / (MATERIAL_SIZE - 1),
     v = periodic(y) / (MATERIAL_SIZE - 1);
   switch (kind) {
@@ -24,7 +24,7 @@ function heightAt(kind, x, y) {
     case 'asphalt':
       return 0.5 + 0.06 * noise(x, y) + 0.025 * Math.sin(TAU * u * 31) * Math.sin(TAU * v * 29);
     case 'concrete':
-      return 0.5 + 0.018 * noise(x, y) - 0.025 * (x < 1 || y < 1 ? 1 : 0);
+      return 0.5 + 0.018 * noise(x, y) - 0.025 * (!detailOnly && (x < 1 || y < 1) ? 1 : 0);
     case 'stucco':
       return 0.5 + 0.07 * noise(x, y) + 0.018 * Math.sin(TAU * u * 47) * Math.sin(TAU * v * 43);
     case 'roof':
@@ -83,11 +83,11 @@ export function generateSurface(kind, size = MATERIAL_SIZE, detailOnly = false) 
       const i = (y * size + x) * 4,
         cx = x === size - 1 ? 0 : x,
         cy = y === size - 1 ? 0 : y,
-        h = heightAt(kind, cx, cy),
-        left = heightAt(kind, (cx - 1 + size - 1) % (size - 1), cy),
-        right = heightAt(kind, (cx + 1) % (size - 1), cy),
-        up = heightAt(kind, cx, (cy - 1 + size - 1) % (size - 1)),
-        down = heightAt(kind, cx, (cy + 1) % (size - 1)),
+        h = heightAt(kind, cx, cy, detailOnly),
+        left = heightAt(kind, (cx - 1 + size - 1) % (size - 1), cy, detailOnly),
+        right = heightAt(kind, (cx + 1) % (size - 1), cy, detailOnly),
+        up = heightAt(kind, cx, (cy - 1 + size - 1) % (size - 1), detailOnly),
+        down = heightAt(kind, cx, (cy + 1) % (size - 1), detailOnly),
         tx = (right - left) * 1.8,
         ty = (down - up) * 1.8,
         l = Math.hypot(tx, ty, 1),

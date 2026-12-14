@@ -28,16 +28,27 @@ export function createSurfaceMaps(kind, {detailOnly = false} = {}) {
   };
 }
 
+const PROFILES = {
+  asphalt: {scale: 1.2, relief: 0.16, tint: 0.84},
+  stucco: {scale: 0.65, relief: 0.22, tint: 1},
+  concrete: {scale: 0.75, relief: 0.2, tint: 1},
+  gravel: {scale: 1.55, relief: 0.26, tint: 1},
+  roof: {scale: 0.55, relief: 0.29, tint: 1},
+  polish: {tile: 'concrete', scale: 1.5, relief: 0.065, tint: 1},
+  vct: {tile: 'concrete', scale: 1.25, relief: 0.09, tint: 1}
+};
+const mapMidpoint = new T.Color(0xcccccc).r;
+
 // One cache per district collection. The district disposer owns the maps through
 // the materials, and frees each shared texture once when the world is closed.
 export function createDistrictFinish() {
   const maps = new Map();
   return (geometry, material) => {
-    const kind = material.name.startsWith('stucco_') ? 'stucco' : material.name;
-    if (kind !== 'asphalt' && kind !== 'stucco') return;
-    if (material.map && material.map !== maps.get(kind)?.map) return;
-    const road = kind === 'asphalt',
-      scale = road ? 1.2 : 0.65,
+    const kind = material.name.startsWith('stucco_') ? 'stucco' : material.name === 'roof_tile' ? 'roof' : material.name;
+    const profile = PROFILES[kind];
+    if (!profile) return;
+    if (material.map && material.map !== maps.get(profile.tile ?? kind)?.map) return;
+    const {scale, relief, tint, tile = kind} = profile,
       {position: p, normal: n} = geometry.attributes,
       uv = new Float32Array(2 * p.count);
     // Clipped district geometry is triangle soup. Project in district metres so
@@ -52,12 +63,12 @@ export function createDistrictFinish() {
     }
     geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
     if (material.map) return;
-    if (!maps.has(kind)) maps.set(kind, createSurfaceMaps(kind, {detailOnly: true}));
-    const {map, normalMap, roughnessMap} = maps.get(kind);
+    if (!maps.has(tile)) maps.set(tile, createSurfaceMaps(tile, {detailOnly: true}));
+    const {map, normalMap, roughnessMap} = maps.get(tile);
     Object.assign(material, {map, normalMap, roughnessMap});
-    material.normalScale.setScalar(road ? 0.16 : 0.22);
+    material.normalScale.setScalar(relief);
     // Normalise the detail tile's 0.8 sRGB midpoint in linear light.
-    material.color.multiplyScalar((road ? 0.84 : 1) / new T.Color(0xcccccc).r);
+    material.color.multiplyScalar(tint / mapMidpoint);
     material.needsUpdate = true;
   };
 }

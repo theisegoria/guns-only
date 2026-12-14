@@ -80,3 +80,24 @@ test('district detail preserves baked shading, reuses maps across tints and leav
   finish(painted, new T.MeshStandardMaterial({name: 'asphalt', map}));
   assert.equal(painted.attributes.uv, undefined);
 });
+
+test('indoor floor finishes share a tile with concrete and retain their authored gloss', () => {
+  const finish = createDistrictFinish();
+  const floor = () => {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0, 0, 1, 1, 0, 0], 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const concrete = new T.MeshStandardMaterial({name: 'concrete'}),
+    polish = new T.MeshStandardMaterial({name: 'polish', roughness: 0.24}),
+    vct = new T.MeshStandardMaterial({name: 'vct', roughness: 0.4});
+  finish(floor(), concrete);
+  finish(floor(), polish);
+  finish(floor(), vct);
+  assert.equal(polish.map, concrete.map);
+  assert.equal(vct.normalMap, concrete.normalMap);
+  assert.ok(polish.normalScale.x < concrete.normalScale.x);
+  assert.equal(polish.roughness, 0.24);
+  assert.equal(vct.roughness, 0.4);
+});

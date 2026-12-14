@@ -1,5 +1,6 @@
 import {createNightEnvironment} from './night-environment.js';
 import * as T from '../../vendor/three.module.js';
+import {createDistrictBounce} from './district-bounce.js';
 import {daylight} from './daylight.mjs';
 export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
   const background = new T.Color(),
@@ -35,6 +36,7 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
     sunlight = detailed && sun.color.clone(),
     twilight = new T.Color('#ffad72'),
     moonlight = new T.Color('#d5e6ff');
+  const bounce = detailed ? createDistrictBounce(hemi) : null;
   const skyMaterial = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -90,7 +92,7 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
   for (let i = 0; i < 18; i++)
     lights.setColorAt(i, c.set(i % 3 === 0 ? '#f87070' : i % 3 === 1 ? '#91ffb9' : '#f5f3bd'));
   return {
-    update(seconds, pos, forceNight) {
+    update(seconds, pos, forceNight, localBounce = true) {
       const v = daylight(seconds, forceNight);
       if (nightEnvironment) {
         if (scene.environment !== nightEnvironment.texture) dayEnvironment = scene.environment;
@@ -114,7 +116,7 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
         contactSun.color.copy(sun.color);
         sun.intensity = 0.60 * v.night + 2.38 * v.day;
         contactSun.intensity = 0.30 * v.night + 0.68 * v.day;
-        hemi.intensity = 0.6 * v.night + 1.07 * v.day;
+        bounce.update(pos, localBounce ? v.day : 0, 0.6 * v.night + 1.07 * v.day);
         scene.fog.color.lerp(twilight, dusk * 0.28);
       }
       if (renderer) renderer.toneMappingExposure = 1 - (detailed ? 0.16 : 0.1) * v.day;

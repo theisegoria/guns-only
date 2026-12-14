@@ -7433,7 +7433,8 @@ function frame(now) {
     const light = worldSky.update(
       worldElapsed,
       c.pos,
-      c.pos[0] > 9000 || (!!openWorld.selected.night && !openWorld.locked)
+      c.pos[0] > 9000 || (!!openWorld.selected.night && !openWorld.locked),
+      !splitOn && !annexDim
     );
     openWorld.lighting(light.day, c.pos);
   }
