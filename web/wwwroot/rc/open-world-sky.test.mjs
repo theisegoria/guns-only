@@ -42,3 +42,25 @@ test('both shadow lights track the same colour through dusk and return to daylig
   assert.equal(sun.color.getHex(), noon.getHex());
   sky.dispose();
 });
+
+test('paired shadow maps use one sun with the combined daylight and night radiance', () => {
+  const {scene, sun, hemi, contactSun} = {
+    scene: new T.Scene(),
+    sun: new T.DirectionalLight(),
+    hemi: new T.HemisphereLight(),
+    contactSun: new T.DirectionalLight()
+  };
+  scene.fog = new T.Fog('#ffffff', 1, 100);
+  contactSun.userData.dir = sun.userData.dir = new T.Vector3(0, 1, 0);
+  const dual = createWorldSky({scene, sun, hemi, contactSun});
+  const paired = createWorldSky({scene, sun, hemi, contactSun, pairedSunShadows: true});
+  for (const time of [0, 300, 600]) {
+    dual.update(time, [0, 0, 0], false);
+    const sum = sun.intensity + contactSun.intensity;
+    paired.update(time, [0, 0, 0], false);
+    assert.equal(sun.intensity, sum);
+    assert.equal(contactSun.intensity, 0);
+  }
+  dual.dispose();
+  paired.dispose();
+});

@@ -2,7 +2,7 @@ import {createNightEnvironment} from './night-environment.js';
 import * as T from '../../vendor/three.module.js';
 import {createDistrictBounce} from './district-bounce.js';
 import {daylight} from './daylight.mjs';
-export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
+export function createWorldSky({scene, sun, hemi, contactSun, renderer, pairedSunShadows = false}) {
   const background = new T.Color(),
     nightEnvironment = renderer ? createNightEnvironment(renderer) : null;
   let dayEnvironment = scene.environment;
@@ -116,6 +116,10 @@ export function createWorldSky({scene, sun, hemi, contactSun, renderer}) {
         contactSun.color.copy(sun.color);
         sun.intensity = 0.60 * v.night + 2.38 * v.day;
         contactSun.intensity = 0.30 * v.night + 0.68 * v.day;
+        if (pairedSunShadows) {
+          sun.intensity += contactSun.intensity;
+          contactSun.intensity = 0;
+        }
         bounce.update(pos, localBounce ? v.day : 0, 0.6 * v.night + 1.07 * v.day);
         scene.fog.color.lerp(twilight, dusk * 0.28);
       }

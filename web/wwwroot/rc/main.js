@@ -194,6 +194,7 @@ import {JET_KINDS, fitJetShell, paintNoseArt, artTier, NOSE_ART} from './jets.js
 import {createRCTelemetry} from './telemetry.mjs';
 import {resultPanel, bindResultPanel, ordinal} from './result-panel.mjs';
 import {kidRaceLaps, kidFinishTitle, writeKidResult, difficultyFrom, readKidResults} from './physics/kid-racing.mjs';
+import {installPairedSunShadows} from './paired-sun-shadows.js';
 import {createWorldSky} from './open-world/sky.js';
 import {loadOpenWorld} from './open-world/runtime.js';
 import {createWorldUI} from './open-world/ui.js';
@@ -493,6 +494,7 @@ Object.assign(sun.shadow.camera, {left: -65, right: 65, top: 55, bottom: -55, ne
 sun.shadow.bias = -0.0003;
 scene.add(sun);
 // Local shadow coverage keeps tyre contact legible at RC scale.
+let pairedSunShadows = false;
 const contactSun = new T.DirectionalLight(0xffe4bd, 0.65);
 contactSun.castShadow = true;
 contactSun.shadow.mapSize.set(1024, 1024);
@@ -538,6 +540,7 @@ if (track) {
       renderer.toneMappingExposure = PIXAR_WORLD.exposure;
       // Both shadow maps now describe one sun. The close map resolves a 5 cm tyre
       // across eight texels, with a smaller normal offset to keep it grounded.
+      pairedSunShadows = entry.get('shadows') === 'paired' && installPairedSunShadows();
       contactSun.userData.dir = sun.userData.dir;
       contactSun.color.copy(sun.color);
       Object.assign(contactSun.shadow.camera, {left: -3.2, right: 3.2, top: 3.2, bottom: -3.2});
@@ -5659,7 +5662,7 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('pageshow', e => {
   if (e.persisted) location.reload();
 });
-const worldSky = openWorld ? createWorldSky({scene, sun, hemi, contactSun, renderer}) : null;
+const worldSky = openWorld ? createWorldSky({scene, sun, hemi, contactSun, renderer, pairedSunShadows}) : null;
 let worldElapsed = 0;
 // Frame cost breakdown for the frame-rate rigs (app vs Chrome): game update+physics vs render submit.
 const prof = {

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {followSun} from './visuals.js';
+import {pairedSunShader} from './paired-sun-shadows.js';
+
 
 test('the sun shadow frame moves only in whole shadow texels in light space (no swimming)', () => {
   const sun = new T.DirectionalLight();
@@ -40,4 +42,14 @@ test('the close shadow light keeps its direction and stays within its depth rang
   const offset = light.position.clone().sub(light.target.position);
   assert.ok(Math.abs(offset.length() - 14) < 1e-9);
   assert.ok(offset.normalize().distanceTo(dir) < 1e-9);
+});
+
+test('paired sun keeps the stock direct-light path for other light rigs', () => {
+  const shader = pairedSunShader(T.ShaderChunk.lights_fragment_begin);
+  assert.ok(shader);
+  assert.match(shader, /NUM_DIR_LIGHTS == 2 && NUM_DIR_LIGHT_SHADOWS == 2/);
+  assert.match(shader, /equal\( directionalLights\[ 1 \].color, vec3\( 0.0 \) \)/);
+  assert.match(shader, /mix\( visibility, nearVisibility, nearWeight \)/);
+  assert.match(shader, /directionalShadowMap\[ i \]/);
+  assert.equal(pairedSunShader('unknown Three shader'), null);
 });
