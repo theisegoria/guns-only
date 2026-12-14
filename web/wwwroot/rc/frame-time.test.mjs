@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frameSeconds, cameraGlide} from './frame-time.mjs';
 import {createBootTrace, summarizeBootFrames} from './boot-trace.mjs';
-import {warmPresentation} from './presentation-warm.mjs';
+import {warmDistrict, warmPresentation} from './presentation-warm.mjs';
 test('startup timestamps cannot extrapolate camera damping outside its segment', () => {
   for (const [now, last] of [
     [1, 9000],
@@ -113,4 +113,29 @@ test('presentation warm falls back to compile and keeps going when one texture u
   );
   assert.equal(compiled, 1);
   assert.deepEqual(uploaded, ['ok']);
+});
+
+test('district warm compiles one material batch with the destination lights at a time', async () => {
+  const a = {map: {isTexture: true}}, b = {map: a.map};
+  const meshes = [a, a, b].map(material => ({
+    isMesh: true,
+    material,
+    clone: () => ({material})
+  }));
+  const root = {traverse: visit => meshes.forEach(visit)}, target = {}, camera = {};
+  const batch = () => ({
+    children: [],
+    add(mesh) { this.children.push(mesh); },
+    traverse(visit) { this.children.forEach(visit); }
+  });
+  const calls = [];
+  await warmDistrict({
+    async compileAsync(group, cam, world) {
+      assert.equal(cam, camera);
+      assert.equal(world, target);
+      calls.push(group.children.map(mesh => mesh.material));
+    },
+    initTexture(texture) { calls.push(texture); }
+  }, root, camera, target, batch, async () => calls.push('yield'));
+  assert.deepEqual(calls, [[a, a], a.map, 'yield', [b], 'yield']);
 });
